@@ -1,7 +1,5 @@
 import User from '../models/User.js';
-import PendingUser from '../models/PendingUser.js';
 import { generateToken } from '../utils/jwt.js';
-import { sendVerificationEmail } from '../utils/email.js';
 
 export const register = async (req, res) => {
   try {
@@ -14,48 +12,54 @@ export const register = async (req, res) => {
       return res.status(400).json({ message: 'All fields are required' });
     }
 
-    // Check real users and pending users for conflicts
+    // Check for existing users
     const existingUser = await User.findOne({ $or: [{ email }, { username }] });
     if (existingUser) {
-      console.log('❌ User already exists (real):', existingUser.email);
+      console.log('❌ User already exists:', existingUser.email);
       return res.status(400).json({ message: 'User already exists with this email or username' });
     }
 
-    const existingPending = await PendingUser.findOne({ $or: [{ email }, { username }] });
-    if (existingPending) {
-      // Allow re-register: regenerate code and update record
-      await PendingUser.deleteOne({ _id: existingPending._id });
-    }
-
-    // Hash password using the same cost as User model (12)
-    const bcrypt = (await import('bcryptjs')).default;
-    const hashed = await bcrypt.hash(password, 12);
-
-    // Generate verification code and TTL 10 minutes
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
-    const expires = new Date(Date.now() + 10 * 60 * 1000);
-
-    // Store pending registration
-    await PendingUser.create({
+    // Create user directly (password hashed by pre-save hook)
+    const user = await User.create({
       username,
       email,
-      password: hashed,
-      verificationCode: code,
-      expiresAt: expires
+      password,
+      isVerified: true
     });
 
-    // Send verification email; if fails, return 500 because we didn't create the real user
-    await sendVerificationEmail(email, code);
+    const token = generateToken(user._id);
 
-    console.log('✅ Pending registration created and email sent for:', email);
+    console.log('✅ User registered instantly:', user.username);
     return res.status(201).json({
-      status: 'pending_verification',
-      message: 'Verification code sent to your email. Please verify to complete registration.',
-      email
+      status: 'success',
+      message: 'Account created successfully.',
+      token,
+      user: {
+        id: user._id,
+        username: user.username,
+        email: user.email,
+        profilePic: user.profilePic || '',
+        isOnline: user.isOnline,
+        role: user.role,
+        bio: user.bio || '',
+        displayName: user.displayName || '',
+        location: user.location || '',
+        bannerColor: user.bannerColor || '#3b82f6',
+        bannerColorEnd: user.bannerColorEnd || '#06b6d4',
+        bannerImage: user.bannerImage || '',
+        bannerOpacity: user.bannerOpacity ?? 100,
+        cardColor: user.cardColor || '#3b82f6',
+        cardColorEnd: user.cardColorEnd || '#06b6d4',
+        cardOpacity: user.cardOpacity ?? 80,
+        avatarDecoration: user.avatarDecoration || null,
+        note: user.note || null,
+        unlockedDecorations: user.unlockedDecorations || [],
+        friendsCount: 0
+      }
     });
   } catch (error) {
     console.error('❌ Register error:', error);
-    return res.status(500).json({ message: 'Error initiating registration', error: error.message });
+    return res.status(500).json({ message: 'Error creating account', error: error.message });
   }
 };
 

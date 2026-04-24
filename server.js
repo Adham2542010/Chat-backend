@@ -6,7 +6,23 @@ import { createServer } from 'http';
 import { Server } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import path from 'path';
+import fs from 'fs';
 import compression from 'compression';
+
+// Ensure upload directories exist (needed on Railway and other cloud platforms)
+const uploadDirs = [
+  'uploads/profiles',
+  'uploads/messages/images',
+  'uploads/messages/audios',
+  'uploads/messages/files'
+];
+uploadDirs.forEach(dir => {
+  const fullPath = path.join(process.cwd(), dir);
+  if (!fs.existsSync(fullPath)) {
+    fs.mkdirSync(fullPath, { recursive: true });
+    console.log(`📁 Created directory: ${fullPath}`);
+  }
+});
 import { apiLimiter, authLimiter, uploadLimiter, messageLimiter } from './middleware/rateLimiter.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { sanitizeBody, sanitizeString } from './middleware/sanitize.js';
